@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grapher & Planner Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #030712; color: #f3f4f6; margin: 0; overflow: hidden; touch-action: none; position: fixed; width: 100vw; height: 100vh; }
+        canvas { display: block; touch-action: none; user-select: none; }
+        .glass { background: rgba(17, 24, 39, 0.8); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .mode-btn.active { background: #4f46e5; color: white; box-shadow: 0 0 20px rgba(79, 70, 229, 0.5); }
+        .sidebar { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        .type-btn.active { border-color: #6366f1; background: rgba(99, 102, 241, 0.2); color: white; }
+        input:focus { outline: none; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        .pulse-green { animation: pulse-green 2s infinite; }
+        @keyframes pulse-green { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas"></canvas>
+
+    <!-- UI Header -->
+    <div class="absolute top-0 left-0 w-full z-10 p-4 flex flex-col items-center pointer-events-none">
+        <div class="w-full max-w-xl pointer-events-auto glass rounded-2xl shadow-2xl">
+            <div class="flex items-center px-4 py-3 gap-3">
+                <button id="menuBtn" class="p-2 hover:bg-white/10 rounded-xl transition-colors">
+                    <svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"/></svg>
+                </button>
+                <div class="flex-1 flex items-center gap-2">
+                    <span class="text-indigo-400 font-bold italic">f(x)</span>
+                    <input type="text" id="funcInput" value="sin(x)*2" class="bg-transparent border-none text-white font-mono text-lg w-full outline-none" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="flex items-center gap-1">
+                    <!-- Auto Play Button (Green) -->
+                    <button id="autoPlayBtn" class="p-2 rounded-full hover:bg-white/10 transition-transform active:scale-90" title="Auto Play Scan">
+                        <svg id="autoPlayIcon" class="w-10 h-10 text-green-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+                        <svg id="autoStopIcon" class="w-10 h-10 text-green-500 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4 11H8V11h8v2z"/></svg>
+                    </button>
+                    <!-- Manual Center Play Button (Pink) -->
+                    <button id="playBtn" class="p-2 rounded-full hover:bg-white/10 transition-transform active:scale-90" title="Listen at Center">
+                        <svg id="playIcon" class="w-10 h-10 text-pink-500" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <svg id="stopIcon" class="w-10 h-10 text-pink-500 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="px-4 py-1.5 bg-black/40 text-[10px] font-mono text-gray-400 flex justify-between tracking-widest uppercase rounded-b-2xl">
+                <span id="coordDisplay">X: 0.00 Y: 0.00</span>
+                <span id="waveTypeDisplay">OSC: SINE</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="absolute bottom-10 left-0 w-full z-10 flex flex-col items-center gap-4 pointer-events-none">
+        <div class="glass p-1.5 rounded-2xl flex pointer-events-auto shadow-2xl border-white/5">
+            <button id="modeNormal" class="mode-btn active px-8 py-3 text-xs font-bold uppercase rounded-xl transition-all">Normal</button>
+            <button id="modePlanner" class="mode-btn px-8 py-3 text-xs font-bold uppercase rounded-xl transition-all">Planner</button>
+        </div>
+        <button id="clearBtn" class="hidden pointer-events-auto px-6 py-2 bg-red-500/10 text-red-400 text-[10px] font-bold uppercase border border-red-500/20 rounded-full">Clear Workspace</button>
+    </div>
+
+    <!-- Sidebar / Library & Settings -->
+    <div id="overlay" class="absolute inset-0 bg-black/60 z-30 hidden backdrop-blur-sm"></div>
+    <aside id="sidebar" class="sidebar absolute top-0 left-0 h-full w-80 bg-gray-950 z-40 transform -translate-x-full border-r border-white/5 flex flex-col p-8 overflow-y-auto">
+        
+        <div class="flex justify-between items-center mb-8">
+            <h2 class="text-2xl font-bold text-white tracking-tight">Settings</h2>
+            <button id="closeSidebar" class="text-gray-500 hover:text-white text-2xl">&times;</button>
+        </div>
+
+        <!-- Waveform Section -->
+        <div class="mb-8">
+            <h3 class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-4">Oscillator Type</h3>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="setWave('sine')" class="type-btn active p-3 border border-white/10 rounded-xl text-xs font-bold transition-all uppercase">Sine</button>
+                <button onclick="setWave('square')" class="type-btn p-3 border border-white/10 rounded-xl text-xs font-bold transition-all uppercase">Square</button>
+                <button onclick="setWave('sawtooth')" class="type-btn p-3 border border-white/10 rounded-xl text-xs font-bold transition-all uppercase">Sawtooth</button>
+                <button onclick="setWave('triangle')" class="type-btn p-3 border border-white/10 rounded-xl text-xs font-bold transition-all uppercase">Triangle</button>
+            </div>
+        </div>
+
+        <!-- Presets Section -->
+        <div class="flex-1">
+            <h3 class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-4 font-mono">Function Library</h3>
+            <div class="space-y-3" id="presetList">
+                <!-- Preset buttons here -->
+            </div>
+        </div>
+
+        <div class="mt-8 pt-4 border-t border-white/5 space-y-3">
+            <button id="resetCamBtn" class="w-full py-4 bg-indigo-600 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-indigo-500 transition-colors">Reset Camera</button>
+        </div>
+    </aside>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const funcInput = document.getElementById('funcInput');
+        const coordDisplay = document.getElementById('coordDisplay');
+        const waveTypeDisplay = document.getElementById('waveTypeDisplay');
+
+        const state = {
+            offX: window.innerWidth / 2,
+            offY: window.innerHeight / 2,
+            scale: 80,
+            mode: 'normal',
+            fn: null,
+            polygons: [],
+            activePath: [],
+            marker: null,
+            cursor: { gx: 0, gy: 0, active: false },
+            isDragging: false,
+            lastInput: { x: 0, y: 0 },
+            dragStart: { x: 0, y: 0 },
+            hasMoved: false,
+            initialPinchDist: 0,
+            initialScale: 80,
+            // Audio
+            audioCtx: null,
+            oscillator: null,
+            gainNode: null,
+            isPlaying: false,
+            isAutoPlaying: false,
+            autoPlayX: 0,
+            waveType: 'sine'
+        };
+
+        const presets = [
+            { name: "Classic Sine", code: "sin(x)*2" },
+            { name: "Wobble FM", code: "sin(x)*sin(x*0.1)*3" },
+            { name: "Triangle Wave", code: "abs(x%2)-1" },
+            { name: "Glitched Spikes", code: "tan(x)*0.1" },
+            { name: "Laser Sweep", code: "sin(x*x)*1.5" },
+            { name: "Decay Pulse", code: "Math.exp(-abs(x))*5" }
+        ];
+
+        function initPresets() {
+            const list = document.getElementById('presetList');
+            presets.forEach(p => {
+                const btn = document.createElement('button');
+                btn.className = "group w-full text-left p-4 glass rounded-xl hover:border-indigo-500 transition-all";
+                btn.innerHTML = `<div class="text-sm font-bold text-white">${p.name}</div><div class="text-[10px] font-mono text-gray-500 group-hover:text-indigo-300">${p.code}</div>`;
+                btn.onclick = () => setTpl(p.code);
+                list.appendChild(btn);
+            });
+        }
+
+        const toG = (sx, sy) => ({ gx: (sx - state.offX) / state.scale, gy: -(sy - state.offY) / state.scale });
+        const toS = (gx, gy) => ({ sx: gx * state.scale + state.offX, sy: -gy * state.scale + state.offY });
+
+        function updateFunction() {
+            try {
+                let code = funcInput.value.toLowerCase()
+                    .replace(/sin/g, 'Math.sin').replace(/cos/g, 'Math.cos').replace(/tan/g, 'Math.tan')
+                    .replace(/abs/g, 'Math.abs').replace(/pow/g, 'Math.pow').replace(/sqrt/g, 'Math.sqrt')
+                    .replace(/exp/g, 'Math.exp').replace(/pi/g, 'Math.PI').replace(/\^/g, '**');
+                state.fn = new Function('x', `try { return ${code}; } catch(e) { return 0; }`);
+                state.fn(0);
+            } catch(e) { state.fn = null; }
+        }
+
+        function getPolygonName(sides) {
+            const names = {3: "Triangle", 4: "Quadrilateral", 5: "Pentagon", 6: "Hexagon", 7: "Heptagon", 8: "Octagon"};
+            return names[sides] || `${sides}-gon`;
+        }
+
+        function getAngle(p1, p2, p3) {
+            const a = Math.hypot(p2.gx - p3.gx, p2.gy - p3.gy);
+            const b = Math.hypot(p1.gx - p3.gx, p1.gy - p3.gy);
+            const c = Math.hypot(p1.gx - p2.gx, p1.gy - p2.gy);
+            let angle = Math.acos((a * a + c * c - b * b) / (2 * a * c));
+            return (angle * 180 / Math.PI).toFixed(1);
+        }
+
+        function render() {
+            ctx.fillStyle = '#030712';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1;
+            const step = state.scale;
+            for (let x = state.offX % step; x < canvas.width; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+            for (let y = state.offY % step; y < canvas.height; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+            
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, state.offY); ctx.lineTo(canvas.width, state.offY); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(state.offX, 0); ctx.lineTo(state.offX, canvas.height); ctx.stroke();
+
+            if (state.fn) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#6366f1'; 
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.shadowBlur = 12; ctx.shadowColor = 'rgba(99, 102, 241, 0.4)';
+
+                let started = false;
+                for (let x = 0; x <= canvas.width; x += 1.5) {
+                    const gx = (x - state.offX) / state.scale;
+                    const gy = state.fn(gx);
+                    const sy = -gy * state.scale + state.offY;
+                    if (isFinite(sy) && Math.abs(sy) < canvas.height * 3) {
+                        if (!started) { ctx.moveTo(x, sy); started = true; }
+                        else { ctx.lineTo(x, sy); }
+                    } else { started = false; }
+                }
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                if (state.isPlaying || state.isAutoPlaying) {
+                    const scanX = state.isAutoPlaying ? state.autoPlayX : canvas.width / 2;
+                    const gx = (scanX - state.offX) / state.scale;
+                    const gy = state.fn(gx);
+                    const sy = -gy * state.scale + state.offY;
+                    
+                    ctx.fillStyle = state.isAutoPlaying ? '#22c55e' : '#ec4899';
+                    ctx.beginPath(); ctx.arc(scanX, sy, 8, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = state.isAutoPlaying ? 'rgba(34, 197, 94, 0.3)' : 'rgba(236, 72, 153, 0.3)';
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath(); ctx.moveTo(scanX, 0); ctx.lineTo(scanX, canvas.height); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            state.polygons.forEach(poly => {
+                ctx.beginPath(); ctx.fillStyle = 'rgba(99, 102, 241, 0.1)'; ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 2;
+                let sumX = 0, sumY = 0;
+                poly.forEach((pt, i) => { 
+                    const s = toS(pt.gx, pt.gy); 
+                    if (i === 0) ctx.moveTo(s.sx, s.sy); else ctx.lineTo(s.sx, s.sy);
+                    sumX += s.sx; sumY += s.sy;
+                });
+                ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#818cf8'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+                poly.forEach((pt, i) => {
+                    const prev = poly[(i + poly.length - 1) % poly.length];
+                    const next = poly[(i + 1) % poly.length];
+                    const angle = getAngle(prev, pt, next);
+                    const s = toS(pt.gx, pt.gy);
+                    ctx.fillText(`${angle}°`, s.sx, s.sy - 12);
+                });
+                const centerX = sumX / poly.length; const centerY = sumY / poly.length;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; ctx.font = 'bold 12px Inter';
+                ctx.fillText(getPolygonName(poly.length).toUpperCase(), centerX, centerY);
+            });
+
+            if (state.mode === 'planner' && state.activePath.length > 0) {
+                ctx.beginPath(); ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+                state.activePath.forEach((pt, i) => { const s = toS(pt.gx, pt.gy); if (i === 0) ctx.moveTo(s.sx, s.sy); else ctx.lineTo(s.sx, s.sy); });
+                if (state.cursor.active) { const s = toS(state.cursor.gx, state.cursor.gy); ctx.lineTo(s.sx, s.sy); }
+                ctx.stroke(); ctx.setLineDash([]);
+                state.activePath.forEach(pt => { const s = toS(pt.gx, pt.gy); ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(s.sx, s.sy, 5, 0, Math.PI*2); ctx.fill(); });
+            }
+
+            requestAnimationFrame(render);
+        }
+
+        window.setWave = (type) => {
+            state.waveType = type;
+            if (state.oscillator) state.oscillator.type = type;
+            waveTypeDisplay.textContent = `OSC: ${type.toUpperCase()}`;
+            document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+        };
+
+        window.setTpl = (t) => { funcInput.value = t; updateFunction(); document.getElementById('overlay').click(); };
+
+        function updateCursor(x, y) {
+            const g = toG(x, y); state.cursor.gx = g.gx; state.cursor.gy = g.gy; state.cursor.active = true;
+            coordDisplay.textContent = `X: ${g.gx.toFixed(2)} Y: ${g.gy.toFixed(2)}`;
+        }
+
+        function handleAction(x, y) {
+            const g = toG(x, y);
+            if (state.mode === 'normal') state.marker = g;
+            else {
+                if (state.activePath.length >= 3) {
+                    const s = toS(state.activePath[0].gx, state.activePath[0].gy);
+                    if (Math.hypot(s.sx - x, s.sy - y) < 40) {
+                        state.polygons.push([...state.activePath]);
+                        state.activePath = [];
+                        document.getElementById('clearBtn').classList.remove('hidden');
+                        return;
+                    }
+                }
+                state.activePath.push(g);
+            }
+        }
+
+        window.addEventListener('mousedown', e => { if (e.target.tagName !== 'CANVAS') return; state.isDragging = true; state.hasMoved = false; state.dragStart = { x: e.clientX, y: e.clientY }; state.lastInput = { x: e.clientX, y: e.clientY }; updateCursor(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', e => { updateCursor(e.clientX, e.clientY); if (state.isDragging) { state.offX += e.clientX - state.lastInput.x; state.offY += e.clientY - state.lastInput.y; if (Math.hypot(e.clientX - state.dragStart.x, e.clientY - state.dragStart.y) > 5) state.hasMoved = true; state.lastInput = { x: e.clientX, y: e.clientY }; } });
+        window.addEventListener('mouseup', e => { if (state.isDragging && !state.hasMoved) handleAction(e.clientX, e.clientY); state.isDragging = false; if (!state.activePath.length) state.cursor.active = false; });
+
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); if (e.touches.length === 1) { const t = e.touches[0]; state.isDragging = true; state.hasMoved = false; state.lastInput = { x: t.clientX, y: t.clientY }; updateCursor(t.clientX, t.clientY); } else if (e.touches.length === 2) { state.initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); state.initialScale = state.scale; } }, { passive: false });
+        canvas.addEventListener('touchmove', e => { e.preventDefault(); if (e.touches.length === 1 && state.isDragging) { const t = e.touches[0]; updateCursor(t.clientX, t.clientY); state.offX += t.clientX - state.lastInput.x; state.offY += t.clientY - state.lastInput.y; state.hasMoved = true; state.lastInput = { x: t.clientX, y: t.clientY }; } else if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); const midX = (e.touches[0].clientX + e.touches[1].clientX)/2, midY = (e.touches[0].clientY + e.touches[1].clientY)/2; const b = toG(midX, midY); state.scale = Math.max(10, Math.min(3000, state.initialScale * (d/state.initialPinchDist))); const a = toS(b.gx, b.gy); state.offX += midX - a.sx; state.offY += midY - a.sy; } }, { passive: false });
+        canvas.addEventListener('touchend', e => { if (state.isDragging && !state.hasMoved) handleAction(e.changedTouches[0].clientX, e.changedTouches[0].clientY); state.isDragging = false; if (!state.activePath.length) state.cursor.active = false; });
+
+        canvas.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.1 : 0.9, g = toG(e.clientX, e.clientY); state.scale = Math.max(10, Math.min(3000, state.scale * f)); const s = toS(g.gx, g.gy); state.offX += e.clientX - s.sx; state.offY += e.clientY - s.sy; }, { passive: false });
+
+        function audioTick() {
+            if (!state.isPlaying && !state.isAutoPlaying) return;
+            if (state.isAutoPlaying) {
+                state.autoPlayX += 3;
+                if (state.autoPlayX > canvas.width) state.autoPlayX = 0;
+            }
+            const scanX = state.isAutoPlaying ? state.autoPlayX : canvas.width / 2;
+            const gx = (scanX - state.offX) / state.scale;
+            const freq = 440 * Math.pow(2, state.fn ? state.fn(gx) : 0);
+            if (isFinite(freq)) state.oscillator.frequency.setTargetAtTime(Math.min(2000, Math.max(40, freq)), state.audioCtx.currentTime, 0.04);
+            requestAnimationFrame(audioTick);
+        }
+
+        const stopAudio = () => {
+            if (state.gainNode) state.gainNode.gain.linearRampToValueAtTime(0, state.audioCtx.currentTime + 0.1);
+            setTimeout(() => { 
+                if (state.oscillator) { state.oscillator.stop(); state.oscillator = null; }
+                state.isPlaying = false; state.isAutoPlaying = false;
+            }, 100);
+            document.getElementById('playIcon').classList.remove('hidden'); document.getElementById('stopIcon').classList.add('hidden');
+            document.getElementById('autoPlayIcon').classList.remove('hidden'); document.getElementById('autoStopIcon').classList.add('hidden');
+            document.getElementById('autoPlayBtn').classList.remove('pulse-green');
+        };
+
+        const startAudio = (isAuto = false) => {
+            state.audioCtx = state.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+            state.oscillator = state.audioCtx.createOscillator();
+            state.oscillator.type = state.waveType;
+            state.gainNode = state.audioCtx.createGain();
+            state.gainNode.gain.setValueAtTime(0, state.audioCtx.currentTime);
+            state.gainNode.gain.linearRampToValueAtTime(0.08, state.audioCtx.currentTime + 0.1);
+            state.oscillator.connect(state.gainNode); state.gainNode.connect(state.audioCtx.destination);
+            state.oscillator.start();
+            if (isAuto) {
+                state.isAutoPlaying = true; state.autoPlayX = 0;
+                document.getElementById('autoPlayIcon').classList.add('hidden'); document.getElementById('autoStopIcon').classList.remove('hidden');
+                document.getElementById('autoPlayBtn').classList.add('pulse-green');
+            } else {
+                state.isPlaying = true;
+                document.getElementById('playIcon').classList.add('hidden'); document.getElementById('stopIcon').classList.remove('hidden');
+            }
+            audioTick();
+        };
+
+        document.getElementById('playBtn').onclick = () => { if (state.isPlaying || state.isAutoPlaying) stopAudio(); else startAudio(false); };
+        document.getElementById('autoPlayBtn').onclick = () => { if (state.isPlaying || state.isAutoPlaying) stopAudio(); else startAudio(true); };
+        document.getElementById('modeNormal').onclick = () => { state.mode = 'normal'; state.activePath = []; state.cursor.active = false; document.getElementById('modeNormal').classList.add('active'); document.getElementById('modePlanner').classList.remove('active'); };
+        document.getElementById('modePlanner').onclick = () => { state.mode = 'planner'; document.getElementById('modePlanner').classList.add('active'); document.getElementById('modeNormal').classList.remove('active'); };
+        document.getElementById('menuBtn').onclick = () => { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('overlay').classList.remove('hidden'); };
+        document.getElementById('closeSidebar').onclick = document.getElementById('overlay').onclick = () => { document.getElementById('sidebar').classList.add('-translate-x-full'); document.getElementById('overlay').classList.add('hidden'); };
+        document.getElementById('resetCamBtn').onclick = () => { state.scale = 80; state.offX = canvas.width/2; state.offY = canvas.height/2; document.getElementById('overlay').click(); };
+        document.getElementById('clearBtn').onclick = () => { state.polygons = []; state.activePath = []; state.marker = null; document.getElementById('clearBtn').classList.add('hidden'); };
+
+        window.onresize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+        window.onresize(); initPresets(); updateFunction(); funcInput.addEventListener('input', updateFunction); render();
+    </script>
+</body>
+</html>
+
+     
